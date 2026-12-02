@@ -559,42 +559,48 @@ const HAZARD_CONFIGS = [
         layerName: "Bushfire Prone Area",
         title: "Bushfire Prone Area",
         fields: ["OBJECTID"],
-        timeoutMs: 8000
+        timeoutMs: 8000,
+        timeoutFallbackText: "Intersecting (area calculation unavailable)"
     },
     {
         key: "fh",
         layerName: "Fire History",
         title: "Fire History",
         fields: ["OBJECTID"],
-        timeoutMs: 8000
+        timeoutMs: 8000,
+        timeoutFallbackText: "Intersecting (area calculation unavailable)"
     },
     {
         key: "er",
         layerName: "Coastal Erosion Hazard Bands",
         title: "Coastal Erosion",
         fields: ["OBJECTID", "HAZARD_BAND"],
-        timeoutMs: 8000
+        timeoutMs: 8000,
+        timeoutFallbackText: "Intersecting (area calculation unavailable)"
     },
     {
         key: "inun",
         layerName: "Coastal Inundation Hazard Bands",
         title: "Coastal Inundation",
         fields: ["OBJECTID", "HAZARD_BAND"],
-        timeoutMs: 8000
+        timeoutMs: 8000,
+        timeoutFallbackText: "Intersecting (area calculation unavailable)"
     },
     {
         key: "slr",
         layerName: "Coastal Projected Sea Level Rise",
         title: "Sea Level Rise 2050 & 2100",
         fields: ["OBJECTID", "TR2050_RU", "TR2100_RU"],
-        timeoutMs: 8000
+        timeoutMs: 8000,
+        timeoutFallbackText: "Intersecting (area calculation unavailable)"
     },
     {
         key: "ls",
         layerName: "History - Landslide Polygon",
         title: "Historical Landslides",
         fields: ["OBJECTID"],
-        timeoutMs: 20000
+        timeoutMs: 45000,
+        timeoutFallbackText: "Mapped within historical landslide zone"
     }
 ];
 
@@ -899,15 +905,20 @@ require([
         }
 
         const cleanGeometry = stripZM(geometry);
+        const maxFeatures = returnGeometry ? 50 : 200;
 
         function buildQuery(searchGeom) {
             const query = layer.createQuery();
             query.geometry = searchGeom;
             query.inSpatialReference = cleanGeometry.spatialReference;
+            query.outSpatialReference = cleanGeometry.spatialReference;
             query.spatialRelationship = "intersects";
             query.returnGeometry = Boolean(returnGeometry);
+            if (returnGeometry) {
+                query.maxAllowableOffset = 0.5;
+            }
             query.outFields = fields || ["OBJECTID"];
-            query.num = 200;
+            query.num = maxFeatures;
             return query;
         }
 
@@ -936,7 +947,7 @@ require([
 
         const cleanParcel = stripZM(parcelGeometry);
         const rawGeometries = features
-            .slice(0, 100)
+            .slice(0, 50)
             .map(f => stripZM(f.geometry))
             .filter(g => g && g.rings && g.rings.length);
 
@@ -1023,10 +1034,12 @@ require([
                 const share = computeOverlayShare(parcelGeometry, parcelAreaSqM, features);
                 item.coverageText = share
                     ? share.text
-                    : "Intersecting (polygon geometry not returned)";
+                    : (cfg && cfg.timeoutFallbackText ? cfg.timeoutFallbackText : "Intersecting (polygon geometry not returned)");
             } catch (err) {
                 console.warn("Coverage calculation skipped for " + item.title, err);
-                item.coverageText = "Intersecting (area calculation timed out or unavailable)";
+                item.coverageText = cfg && cfg.timeoutFallbackText
+                    ? cfg.timeoutFallbackText
+                    : "Intersecting (area calculation unavailable)";
             }
         }
 
